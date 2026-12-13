@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tag-rep-0.2B · Offline tag repair</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;padding:7vh 6vw;max-width:1100px;background:#102327;color:#f4f3e7;font:16px/1.5 system-ui,sans-serif}
+h1{font-size:clamp(36px,6vw,68px);letter-spacing:-.05em;line-height:1;margin:18px 0}
+p,small,output{color:#bbd4d0}main{display:grid;grid-template-columns:1fr 1fr;gap:40px;margin-top:32px}
+section,form{min-width:0}label{display:block;color:#b9d1c9;font-weight:600}
+input,button,select{font:inherit;border:1px solid #547174;background:#1a3337;color:inherit;padding:10px 12px;border-radius:6px;max-width:100%}
+input{display:block;margin:6px 0 16px;width:100%}button{background:#d7f885;color:#152523;border:0;font-weight:650;cursor:pointer}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;min-height:290px;padding:24px;margin:6px 0 12px;background:#08181b;color:#d7f885;line-height:1.75;border-radius:8px}
+strong{color:#d7f885;font:600 13px monospace;letter-spacing:.1em}select{margin-right:8px}
+@media(max-width:720px){main{grid-template-columns:1fr;gap:24px}body{padding:24px 5vw}}
+</style></head>
+<body>
+<strong>OFFLINE MUSIC METADATA</strong><h1>Tag-rep-0.2B</h1>
+<p>Try a path or a damaged tag. Embedded tags take priority over the filename. Everything runs in this tab.</p>
+<main><form id="form">
+<label>Folder and filename<input id="path" value="Bj”rk/Debut (1993)/01 Human_Behaviour.flac"></label>
+<label>Title override<input id="title" placeholder="Optional"></label>
+<label>Genre<input id="genre" value="hip hop"></label>
+<label>Release date<input id="year" placeholder="From the album folder"></label>
+<select id="backend" aria-label="Compute backend"><option>WASM</option><option>WebGPU</option></select>
+<button>Repair tags</button>
+</form>
+<section><strong>JSON OUTPUT</strong><pre id="result" aria-live="polite"></pre>
+<label>Full weights · tag-rep.tr4<input id="file" type="file" accept=".tr4"></label>
+<output id="status"></output></section></main>
+<script src="tag-rep.js"></script>
+<script>
+const byId=id=>document.getElementById(id);
+async function run(){
+  const data=Object.fromEntries(['path','title','genre','year'].map(id=>[id,byId(id).value]));
+  let mode=byId('backend').value, result;
+  if(mode==='WebGPU'){
+    try{result=await TagRep.repairGPU(data)}
+    catch{mode='WASM (WebGPU unavailable)'}
+  }
+  byId('result').textContent=JSON.stringify(result??TagRep.repair(data),null,2);
+  byId('status').textContent=(TagRep.full?'Full model':'Embedded compact model')+' · '+mode;
+}
+byId('form').onsubmit=e=>{e.preventDefault();run()};
+byId('file').onchange=async e=>{
+  const file=e.target.files[0];
+  if(!file)return;
+  try{
+    if(file.size!==100663296)throw Error('Choose tag-rep.tr4 from the release.');
+    const data=await file.arrayBuffer();
+    const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)),b=>b.toString(16).padStart(2,'0')).join('');
+    if(hash!=='0ca6597ef25111fd907495b5d41eedeaf33be22deaa4465fdc6953849fec313c')throw Error('Weights failed the checksum check.');
+    TagRep.load(data);await run();
+  }catch(err){byId('status').textContent=err.message}
+};
+run();
+</script></body></html>
